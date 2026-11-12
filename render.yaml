@@ -1,0 +1,14 @@
+# Render reads this file when you choose "New > Blueprint". It makes one free web service.
+services:
+  - type: web
+    name: circuit-lab-compiler
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ALLOW_ORIGINS
+        value: "*"
+      - key: MAX_JOBS
+        value: "2"
