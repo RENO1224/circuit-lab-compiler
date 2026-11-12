@@ -16,7 +16,17 @@ const LIBS = {
   'Wire.h': { name: 'Wire', dir: path.join(CORE, 'libraries', 'Wire', 'src'), sub: ['utility'] },
   'SPI.h': { name: 'SPI', dir: path.join(CORE, 'libraries', 'SPI', 'src') },
   'EEPROM.h': { name: 'EEPROM', dir: path.join(CORE, 'libraries', 'EEPROM', 'src') },
-  'SoftwareSerial.h': { name: 'SoftwareSerial', dir: path.join(CORE, 'libraries', 'SoftwareSerial', 'src') }
+  'SoftwareSerial.h': { name: 'SoftwareSerial', dir: path.join(CORE, 'libraries', 'SoftwareSerial', 'src') },
+  /* modules (Nov 2026): DHT11/DHT22, IR remote, NeoPixel LEDs, 8x8 LED matrix (MAX7219), 4x4 keypad */
+  'DHT.h': { name: 'DHT', dir: path.join(ARD, 'DHT'), needs: ['Adafruit_Sensor.h'] },
+  'DHT_U.h': { name: 'DHT', dir: path.join(ARD, 'DHT'), needs: ['Adafruit_Sensor.h'] },
+  'Adafruit_Sensor.h': { name: 'Adafruit_Sensor', dir: path.join(ARD, 'Adafruit_Sensor') },
+  'IRremote.hpp': { name: 'IRremote', dir: path.join(ARD, 'IRremote', 'src'), headerOnly: true },
+  'IRremote.h': { name: 'IRremote', dir: path.join(ARD, 'IRremote', 'src'), headerOnly: true },
+  'TinyIRReceiver.hpp': { name: 'IRremote', dir: path.join(ARD, 'IRremote', 'src'), headerOnly: true },
+  'Adafruit_NeoPixel.h': { name: 'Adafruit_NeoPixel', dir: path.join(ARD, 'Adafruit_NeoPixel') },
+  'LedControl.h': { name: 'LedControl', dir: path.join(ARD, 'LedControl', 'src') },
+  'Keypad.h': { name: 'Keypad', dir: path.join(ARD, 'Keypad', 'src') }
 };
 const MCU = ['-mmcu=atmega328p', '-DF_CPU=16000000L', '-DARDUINO=10819', '-DARDUINO_AVR_UNO', '-DARDUINO_ARCH_AVR'];
 const INC = ['-I' + path.join(CORE, 'cores', 'arduino'), '-I' + path.join(CORE, 'variants', 'standard')];
@@ -66,7 +76,9 @@ function libsFor(code) {
   const want = new Set();
   const add = (h) => { const L = LIBS[h]; if (!L || want.has(h)) return; want.add(h); (L.needs || []).forEach(add); };
   (code.match(/#\s*include\s*[<"]([^>"]+)[>"]/g) || []).forEach((m) => add(m.replace(/#\s*include\s*[<"]|[>"]/g, '').trim()));
-  return Array.from(want).map((h) => LIBS[h]);
+  /* one entry per library, even when a sketch includes two of its headers */
+  const seen = new Set();
+  return Array.from(want).map((h) => LIBS[h]).filter((L) => (seen.has(L.name) ? false : (seen.add(L.name), true)));
 }
 
 /* ---------- .ino to .cpp, the way the Arduino IDE does it ---------- */
@@ -139,7 +151,7 @@ async function build(code) {
     if (missing.length) return { ok: false, errors: [{ line: lineOf(code, missing[0]), msg: `${missing[0]}: No such file or directory` }], missingLib: missing[0] };
     const core = await coreArchive();
     const libA = [];
-    for (const L of libs) libA.push(await archive(L.name, L.dir, L.sub, libs.map((x) => x.dir)));
+    for (const L of libs) if (!L.headerOnly) libA.push(await archive(L.name, L.dir, L.sub, libs.map((x) => x.dir)));
     const cpp = path.join(dir, 'sketch.ino.cpp'); fs.writeFileSync(cpp, inoToCpp(code));
     const c = await run('avr-g++', CXX.concat(MCU, INC, libs.map((x) => '-I' + x.dir), [cpp, '-o', path.join(dir, 'sketch.o')]), { cwd: dir });
     if (c.killed) return { ok: false, errors: [{ line: 0, msg: 'Compiling took too long.' }] };
@@ -158,7 +170,13 @@ async function build(code) {
 }
 function lineOf(code, needle) { const i = code.indexOf(needle); return i < 0 ? 0 : code.slice(0, i).split('\n').length; }
 function remember(key, r) { cache.set(key, r); if (cache.size > 300) cache.delete(cache.keys().next().value); return r; }
-async function warm() { await coreArchive(); for (const h of ['Servo.h', 'Wire.h', 'LiquidCrystal_I2C.h', 'LiquidCrystal.h']) { const L = LIBS[h]; await archive(L.name, L.dir, L.sub, [L.dir, LIBS['Wire.h'].dir]); } }
+async function warm() {
+  await coreArchive();
+  for (const h of ['Servo.h', 'Wire.h', 'LiquidCrystal_I2C.h', 'LiquidCrystal.h', 'DHT.h', 'Adafruit_NeoPixel.h', 'LedControl.h', 'Keypad.h']) {
+    const libs = libsFor(`#include <${h}>`);
+    for (const L of libs) if (!L.headerOnly) await archive(L.name, L.dir, L.sub, libs.map((x) => x.dir));
+  }
+}
 
 module.exports = { build, warm, inoToCpp, prototypes, parseErrors, LIBS };
 if (require.main === module && process.argv[2] === '--warm') warm().then(() => console.log('core and libraries built in', BUILD)).catch((e) => { console.error(e.message); process.exit(1); });

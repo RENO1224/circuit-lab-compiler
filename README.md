@@ -71,7 +71,8 @@ Once it is awake it stays awake as long as students keep compiling.
   Compile together all get an answer within a few seconds.
 - **Too many presses:** one device can compile 20 times a minute. That is plenty for a student.
 - **Libraries students can use:** Servo, LiquidCrystal, LiquidCrystal_I2C, Wire, SPI, EEPROM,
-  SoftwareSerial. A sketch that asks for any other library gets a clear message saying it is not
+  SoftwareSerial, DHT (DHT11 and DHT22), IRremote, Adafruit_NeoPixel, LedControl (MAX7219 8x8
+  matrix) and Keypad. A sketch that asks for any other library gets a clear message saying it is not
   available.
 - **Privacy:** sketches are not saved to disk. The server keeps the last few hundred results in
   memory only, and forgets them when it sleeps. No names or logins are sent.

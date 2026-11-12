@@ -48,7 +48,7 @@ err_undecl: `void setup() { pinMode(13, OUTPUT); }
 void loop() {
   digitalWrite(led, HIGH);
 }`,
-err_lib: `#include <DHT.h>
+err_lib: `#include <FastLED.h>
 void setup() {}
 void loop() {}`,
 err_case: `void setup() { pinmode(13, OUTPUT); }
