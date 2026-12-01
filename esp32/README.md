@@ -34,15 +34,16 @@ You do this once. It takes about 30 minutes, most of it waiting. You only need a
    git clone -b esp32 https://github.com/RENO1224/circuit-lab-compiler
    cd circuit-lab-compiler/esp32
    gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
-   gcloud run deploy circuit-lab-esp32 --source . --region asia-east1 \
-     --memory 2Gi --cpu 2 --cpu-boost --concurrency 4 --timeout 300 \
-     --min-instances 0 --max-instances 1 --allow-unauthenticated
+   gcloud artifacts repositories describe cloud-run-source-deploy --location asia-east1 >/dev/null 2>&1 || gcloud artifacts repositories create cloud-run-source-deploy --repository-format docker --location asia-east1
+   gcloud builds submit --region asia-east1 --config cloudbuild.yaml .
+   gcloud run deploy circuit-lab-esp32 --image asia-east1-docker.pkg.dev/$(gcloud config get-value project)/cloud-run-source-deploy/circuit-lab-esp32 --region asia-east1 --memory 2Gi --cpu 2 --cpu-boost --concurrency 4 --timeout 300 --min-instances 0 --max-instances 1 --allow-unauthenticated
    ```
 
+   The build has up to 60 minutes (`cloudbuild.yaml`). A plain `gcloud run deploy --source .` gets
+   only 10, which is not enough for the ESP32 core.
 3. If it asks **Do you want to continue (Y/n)?** or to create an Artifact Registry repository, type `Y`
    and press Enter.
-4. Wait. Building takes about 15 to 20 minutes the first time, because it downloads and builds the
-   ESP32 core. The build also compiles your truck and remote sketches as a test. If that test fails,
+4. Wait. Building takes about 20 to 30 minutes, because it downloads and builds the ESP32 core. The build also compiles your truck and remote sketches as a test. If that test fails,
    the build stops and nothing goes live.
 5. When it finishes it prints a line like
    `Service URL: https://circuit-lab-esp32-xxxxxxxx.asia-east1.run.app`. **Copy that address.**
@@ -66,8 +67,9 @@ You do this once. It takes about 30 minutes, most of it waiting. You only need a
 Open Cloud Shell and paste:
 
 ```
-cd circuit-lab-compiler && git pull && cd esp32
-gcloud run deploy circuit-lab-esp32 --source . --region asia-east1
+cd ~/circuit-lab-compiler && git pull && cd esp32
+gcloud builds submit --region asia-east1 --config cloudbuild.yaml .
+gcloud run deploy circuit-lab-esp32 --image asia-east1-docker.pkg.dev/$(gcloud config get-value project)/cloud-run-source-deploy/circuit-lab-esp32 --region asia-east1
 ```
 
 ## Testing without the real core

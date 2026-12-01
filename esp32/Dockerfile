@@ -1,6 +1,7 @@
 # Circuit Lab ESP32 compile server: ESP32-C3 and ESP32-S3 sketches in, compiler messages out.
-# Built and run by Google Cloud Run (see README.md). The image holds the official arduino-esp32 core
-# and a warm build for both boards, so a compile after a cold start takes seconds, not minutes.
+# Built by Google Cloud Build (cloudbuild.yaml, up to 60 minutes) and run by Google Cloud Run
+# (see README.md). The image holds the official arduino-esp32 core and a warm build for both boards,
+# so a compile after a cold start takes seconds, not minutes.
 FROM debian:bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
@@ -10,30 +11,29 @@ RUN apt-get update \
 # arduino-cli, the same tool the Arduino IDE uses underneath
 RUN curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh
 
-# The official ESP32 core. Pinned so every build is the same; falls back to the newest 3.x if that
-# exact version is ever withdrawn.
 ARG ESP32_CORE=3.3.13
-ENV ARDUINO_DIRECTORIES_DATA=/opt/arduino15 ARDUINO_DIRECTORIES_USER=/opt/arduino-user ARDUINO_BUILD_CACHE_PATH=/app/cache
+ENV ARDUINO_DIRECTORIES_DATA=/opt/arduino15 ARDUINO_DIRECTORIES_USER=/opt/arduino-user ARDUINO_BUILD_CACHE_PATH=/app/cache \
+    WORK_DIR=/app/work NODE_ENV=production
+WORKDIR /app
+COPY package.json compile.js server.js prune.sh ./
+COPY test ./test
+
+# One step, so the parts removed at the end never reach the finished image:
+# 1. install the official ESP32 core (pinned, so every build is the same; the newest 3.x if that
+#    exact version is ever withdrawn),
+# 2. build the core for both boards and prove the truck and remote sketches compile,
+# 3. remove the libraries for chips we don't use (C5, C6, H2, P4, S2...) and the debuggers,
+#    then compile again; if anything we removed was needed after all, it is put back.
 RUN arduino-cli config init --overwrite \
  && arduino-cli config set board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json \
  && arduino-cli core update-index \
  && (arduino-cli core install esp32:esp32@${ESP32_CORE} || arduino-cli core install esp32:esp32) \
- && arduino-cli core list
+ && arduino-cli core list \
+ && COMPILE_TIMEOUT=1200000 node -e "require('./compile').warm().then(()=>console.log('warm ok'),(e)=>{console.error(e);process.exit(1)})" \
+ && COMPILE_TIMEOUT=1200000 node test/smoke.js \
+ && sh prune.sh \
+ && rm -rf /opt/arduino15/staging /root/.cache
 
-# Keep only what the C3 and S3 need: the prebuilt libraries for other chips, and the debuggers,
-# are several gigabytes nobody uses here.
-RUN set -e; L=$(ls -d /opt/arduino15/packages/esp32/tools/esp32-arduino-libs/*/ 2>/dev/null | head -1); \
-    if [ -n "$L" ]; then for d in "$L"*/; do n=$(basename "$d"); case "$n" in esp32c3|esp32s3) ;; *) [ -d "$d" ] && case "$n" in esp32*) rm -rf "$d";; esac;; esac; done; fi; \
-    rm -rf /opt/arduino15/packages/esp32/tools/*gdb* /opt/arduino15/packages/esp32/tools/openocd-esp32 /opt/arduino15/staging; \
-    du -sh /opt/arduino15
-
-WORKDIR /app
-COPY package.json compile.js server.js ./
-COPY test ./test
-ENV WORK_DIR=/app/work NODE_ENV=production
-# Build the core for both boards now, then prove the truck and remote sketches compile.
-RUN node -e "require('./compile').warm().then(()=>console.log('warm ok'),(e)=>{console.error(e);process.exit(1)})" \
- && node test/smoke.js
 RUN useradd -r -u 10001 -m builder && chown -R builder /app /opt/arduino15 /opt/arduino-user
 USER builder
 ENV HOME=/home/builder

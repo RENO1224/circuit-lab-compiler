@@ -1,0 +1,9 @@
+# Builds the server image with a 60-minute limit (the ESP32 core is big, and the default limit of
+# 10 minutes cut off the first build), then starts it on Cloud Run. See README.md.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-t', 'asia-east1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/circuit-lab-esp32', '.']
+images: ['asia-east1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/circuit-lab-esp32']
+timeout: 3600s
+options:
+  logging: CLOUD_LOGGING_ONLY
