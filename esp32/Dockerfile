@@ -34,7 +34,10 @@ RUN arduino-cli config init --overwrite \
  && sh prune.sh \
  && rm -rf /opt/arduino15/staging /root/.cache
 
-RUN useradd -r -u 10001 -m builder && chown -R builder /app /opt/arduino15 /opt/arduino-user
+# the server runs as an ordinary user, not root
+RUN mkdir -p /opt/arduino-user /app/work /app/cache \
+ && useradd -u 10001 -m builder \
+ && chown -R builder /app /opt/arduino15 /opt/arduino-user
 USER builder
 ENV HOME=/home/builder
 EXPOSE 8080
