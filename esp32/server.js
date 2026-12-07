@@ -7,8 +7,11 @@ const PORT = +process.env.PORT || 8080;
 const ALLOW = (process.env.ALLOW_ORIGINS || '*').split(',').map((s) => s.trim()).filter(Boolean);
 const started = Date.now();
 let ready = false, core = '', warmErr = '';
-/* the image already holds a warm build; this only checks it still works after a cold start */
-warm().then(async () => { ready = true; core = await version(); console.log('ready, core', core); }).catch((e) => { warmErr = e.message; console.error(e.message); });
+/* The image already holds a warm build for both boards (made while the image was built), so the
+   server is ready at once. Cloud Run gives a server almost no CPU between requests, so warming up
+   again here would only hold the boards busy for minutes. Set WARM_ON_START=1 to do it anyway. */
+if (process.env.WARM_ON_START === '1') warm().then(async () => { ready = true; core = await version(); console.log('ready, core', core); }).catch((e) => { warmErr = e.message; console.error(e.message); });
+else { ready = true; version().then((v) => { core = v; console.log('ready, core', core); }); }
 
 /* one board compiles one sketch at a time; a short queue in front, and a limit per device */
 const PER_DEVICE = +process.env.PER_DEVICE || 12;
