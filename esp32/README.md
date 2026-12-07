@@ -36,7 +36,7 @@ You do this once. It takes about 30 minutes, most of it waiting. You only need a
    gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
    gcloud artifacts repositories describe cloud-run-source-deploy --location asia-east1 >/dev/null 2>&1 || gcloud artifacts repositories create cloud-run-source-deploy --repository-format docker --location asia-east1
    gcloud builds submit --region asia-east1 --config cloudbuild.yaml .
-   gcloud run deploy circuit-lab-esp32 --image asia-east1-docker.pkg.dev/$(gcloud config get-value project)/cloud-run-source-deploy/circuit-lab-esp32 --region asia-east1 --memory 2Gi --cpu 2 --cpu-boost --concurrency 4 --timeout 300 --min-instances 0 --max-instances 1 --allow-unauthenticated
+   gcloud run deploy circuit-lab-esp32 --image asia-east1-docker.pkg.dev/$(gcloud config get-value project)/cloud-run-source-deploy/circuit-lab-esp32 --region asia-east1 --memory 2Gi --cpu 2 --cpu-boost --concurrency 4 --timeout 300 --min-instances 0 --max-instances 3 --allow-unauthenticated
    ```
 
    The build has up to 60 minutes (`cloudbuild.yaml`). A plain `gcloud run deploy --source .` gets
@@ -58,8 +58,9 @@ You do this once. It takes about 30 minutes, most of it waiting. You only need a
 - **Sleeping:** when nobody has compiled for about 15 minutes, Cloud Run stops the server. The first
   compile after that takes about 20 to 40 seconds while it starts. After that, a compile takes a
   few seconds.
-- **One server only:** `--max-instances 1` means Google never starts a second copy, so the cost
-  can't run away. If a whole class compiles at once, they take turns.
+- **Up to three servers:** `--max-instances 3` lets Google start at most three copies when a whole
+  section compiles at once (4 compiles each, so about 12 at the same time). It is a ceiling, so
+  the cost can't run away. Extra compiles wait their turn and the lab retries by itself.
 - **Limits:** each device can compile 12 times a minute.
 
 ## Updating it later
